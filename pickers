@@ -1,24 +1,39 @@
 import tkinter as tk
 import pyautogui
 import mss
+import keyboard
+
+UTILS_COLORS = [
+    "#FF0000",
+    "#FF8888",
+    "#FFFF00",
+    "#888800",
+    "#0000FF",
+    "#8888FF",
+    "#00FF00",
+    "#008800",
+]
 
 
 class TrackRect:
-    def __init__(self, canvas, x, y, size, fillOut="pink"):
+    def __init__(self, idx, canvas, size, fillOut=None):
+        self.idx = idx
         self.canvas = canvas
-        self.x = x
-        self.y = y
+        self.x = x = size * 2 + idx * size * 5
+        self.y = y = size * 2
 
+        if fillOut is None:
+            fillOut = UTILS_COLORS[idx % len(UTILS_COLORS)]
         self.fillOut = fillOut
-        self.hollowSize = 10
-        self.big_border = 16
-        self.small_border = 8
+        self.hollowSize = size
+        self.small_border = int(size * 0.8)
+        self.big_border = self.small_border * 2
         self.rectOuterID = self.canvas.create_rectangle(
             x - self.hollowSize,
             y - self.hollowSize,
             x + self.hollowSize,
             y + self.hollowSize,
-            outline="blue",
+            outline=fillOut,
             width=(self.big_border),
         )
         self.rectInnerID = self.canvas.create_rectangle(
@@ -54,6 +69,9 @@ class TrackRect:
     def update_outer(self, color):
         self.canvas.itemconfig(self.rectOuterID, outline=color)
 
+    def get_pos(self):
+        return self.x, self.y
+
 
 class RectangleOverlay:
     def __init__(self):
@@ -82,20 +100,24 @@ class RectangleOverlay:
         self.canvas.pack(fill="both", expand=True)
 
         # Test
-        self.track_rect = TrackRect(self.canvas, 500, 500, 10)
+        # self.track_rect = TrackRect(self.canvas, 500, 500, 10)
+        self.trackers = [TrackRect(id, self.canvas, 3) for id in range(8)]
 
         # Tracking state
         self.tracking = True
 
         # Bind ESC to toggle tracking
-        self.root.bind("<Escape>", self.toggle_tracking)
-        self.root.bind("1", lambda e: print("1"))
-        self.root.bind("2", lambda e: print("2"))
-        self.root.bind("3", lambda e: print("3"))
-        self.root.bind("4", lambda e: print("4"))
-        self.root.bind("5", lambda e: print("5"))
-        self.root.bind("6", lambda e: print("6"))
-
+        keyboard.add_hotkey("esc", lambda: self.end())
+        # keyboard.add_hotkey("<Escape>", self.toggle_tracking)
+        keyboard.add_hotkey("1", lambda: self.update_tracker_pos(0))
+        keyboard.add_hotkey("2", lambda: self.update_tracker_pos(1))
+        keyboard.add_hotkey("3", lambda: self.update_tracker_pos(2))
+        keyboard.add_hotkey("4", lambda: self.update_tracker_pos(3))
+        keyboard.add_hotkey("5", lambda: self.update_tracker_pos(4))
+        keyboard.add_hotkey("6", lambda: self.update_tracker_pos(5))
+        keyboard.add_hotkey("7", lambda: self.update_tracker_pos(6))
+        keyboard.add_hotkey("8", lambda: self.update_tracker_pos(7))
+        keyboard.add_hotkey("`", lambda: print("`"))
 
         # Start tracking loop
         self.update_loop()
@@ -104,39 +126,60 @@ class RectangleOverlay:
         """Toggle mouse tracking on/off."""
         self.tracking = not self.tracking
 
-    def update_loop(self):
-        """Update rectangle position at ~30 FPS if tracking enabled."""
-        if self.tracking:
-            # 1. Get current mouse position
-            x, y = pyautogui.position()
-            # 2. Capture only 1x1 pixel at mouse position (very fast)
-            monitor = {"top": y, "left": x, "width": 1, "height": 1}
-            screenshot = self.sct.grab(monitor)
-
-            # 3. Get RGB (mss returns BGRA, so we reverse)
-            b, g, r = screenshot.rgb[2], screenshot.rgb[1], screenshot.rgb[0]
-
-            # 4. Print nicely
-            print(f"Pos: ({x:4d}, {y:4d}) | RGB: ({r:3d}, {g:3d}, {b:3d})", end="\r")
-
-            self.track_rect.update_pos(x, y)
-            # self.track_rect.update_pos(*pyautogui.position())
-            self.track_rect.update_inner(self.from_rgb(r, g, b))
-
-        # Schedule next update (approx 30 FPS → 33 ms)
-        self.root.after(33, self.update_loop)
-
     def from_rgb(self, r, g, b):
         """Translates an RGB tuple of int to a tkinter friendly color code"""
         return f"#{r:02x}{g:02x}{b:02x}"
 
+    def update_tracker_pos(self, idx):
+        x, y = pyautogui.position()
+        self.trackers[idx].update_pos(x, y)
+        pass
+
+    def update_loop(self):
+        """Update rectangle position at ~30 FPS if tracking enabled."""
+        if self.tracking:
+            for tracker in self.trackers:
+                x, y = tracker.get_pos()
+                pixel = self.sct.grab({"top": y, "left": x, "width": 1, "height": 1})
+                r, g, b = pixel.rgb[0], pixel.rgb[1], pixel.rgb[2]
+                tracker.update_inner(self.from_rgb(r, g, b))
+        # if self.tracking:
+        #     # 1. Get current mouse position
+        #     x, y = pyautogui.position()
+        #     # 2. Capture only 1x1 pixel at mouse position (very fast)
+        #     monitor = {"top": y, "left": x, "width": 1, "height": 1}
+        #     screenshot = self.sct.grab(monitor)
+
+        #     # 3. Get RGB (mss returns BGRA, so we reverse)
+        #     b, g, r = screenshot.rgb[2], screenshot.rgb[1], screenshot.rgb[0]
+        #     r, g, b = screenshot.rgb[0], screenshot.rgb[1], screenshot.rgb[2]
+
+        #     # 4. Print nicely
+        #     print(f"Pos: ({x:4d}, {y:4d}) | RGB: ({r:3d}, {g:3d}, {b:3d})", end="\r")
+
+        #     # # Test
+        #     # self.track_rect.update_pos(x, y)
+        #     # # self.track_rect.update_pos(*pyautogui.position())
+        #     # self.track_rect.update_inner(self.from_rgb(r, g, b))
+
+        #     # # Trackers test
+        #     self.trackers[0].update_pos(x, y)
+        #     self.trackers[0].update_inner(self.from_rgb(r, g, b))
+
+        # Schedule next update (approx 30 FPS → 33 ms)
+        self.root.after(33, self.update_loop)
+
     def run(self):
         self.root.mainloop()
+
+    def end(self):
+        print("Exiting...")
+        self.root.destroy()
 
 
 if __name__ == "__main__":
     overlay = RectangleOverlay()
     overlay.root.after(
-        10000, lambda: overlay.root.destroy()
+        1000 * 3 * 60, lambda: overlay.end()
     )  # Auto-close after 10 seconds for testingpy
     overlay.run()
